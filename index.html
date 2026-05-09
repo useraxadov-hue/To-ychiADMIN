@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>To'ylar Muborak | Admin Panel</title>
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { --primary: #4f46e5; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; }
+    body { font-family: 'Montserrat', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; background: var(--card); padding: 20px; border-radius: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+    h1 { color: var(--primary); font-size: 24px; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+
+    .card { background: var(--card); padding: 25px; border-radius: 25px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+    h2 { font-size: 18px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+
+    input, select, textarea { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #e2e8f0; border-radius: 12px; outline: none; font-family: inherit; }
+    button { cursor: pointer; border: none; font-weight: 700; transition: 0.3s; }
+    
+    .btn-add { background: var(--primary); color: white; width: 100%; padding: 15px; border-radius: 12px; }
+    .btn-add:hover { opacity: 0.9; transform: translateY(-2px); }
+
+    .item-list { margin-top: 20px; max-height: 400px; overflow-y: auto; }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #f1f5f9; }
+    .item-info { display: flex; align-items: center; gap: 10px; }
+    .item-info img { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; }
+    .btn-del { color: #ef4444; background: none; }
+
+    .cat-tag { display: inline-flex; align-items: center; background: #e0e7ff; color: var(--primary); padding: 5px 12px; border-radius: 20px; margin-right: 5px; margin-bottom: 5px; font-size: 12px; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>Admin Hub</h1>
+    <div id="status" style="font-size: 12px; font-weight: 600; color: green;">Baza bilan aloqa bor ✅</div>
+  </header>
+
+  <div class="grid">
+    <!-- KATEGORIYA BOSHQARUVI -->
+    <div class="card">
+      <h2><i class="material-icons">category</i> Janrlar (Kategoriyalar)</h2>
+      <div style="display: flex; gap: 10px;">
+        <input type="text" id="newCat" placeholder="Yangi janr nomi...">
+        <button class="btn-add" style="width: auto; padding: 0 20px;" onclick="addCategory()">Qo'shish</button>
+      </div>
+      <div id="catList" class="item-list"></div>
+    </div>
+
+    <!-- TOYKHONA QOSHISH -->
+    <div class="card">
+      <h2><i class="material-icons">add_location</i> Yangi To'yxona</h2>
+      <input type="text" id="vTitle" placeholder="To'yxona nomi">
+      <input type="number" id="vPrice" placeholder="Narxi (UZS)">
+      <input type="text" id="vThumb" placeholder="Rasm URL (https://...)">
+      <select id="vTag"></select>
+      <input type="text" id="vRegion" placeholder="Viloyat">
+      <input type="text" id="vDistrict" placeholder="Tuman">
+      <textarea id="vDesc" placeholder="Batafsil ma'lumot..."></textarea>
+      <button class="btn-add" onclick="addVenue()">BAZAGA QO'SHISH</button>
+    </div>
+  </div>
+
+  <!-- BAZADAGI TOYXONALAR RO'YXATI -->
+  <div class="card" style="margin-top: 20px;">
+    <h2><i class="material-icons">list</i> Mavjud To'yxonalar</h2>
+    <div id="venueList" class="item-list"></div>
+  </div>
+</div>
+
+<script>
+  const DB_URL = "https://toybase-e9548-default-rtdb.firebaseio.com/";
+  let venues = [], cats = [];
+
+  async function loadData() {
+    try {
+      const [rv, rc] = await Promise.all([
+        fetch(`${DB_URL}/venues.json`),
+        fetch(`${DB_URL}/categories.json`)
+      ]);
+      
+      const dv = await rv.json();
+      venues = dv ? Object.keys(dv).map(k => ({ id: k, ...dv[k] })) : [];
+      cats = await rc.json() || [];
+
+      renderCats();
+      renderVenues();
+    } catch (e) {
+      document.getElementById('status').innerText = "Xatolik yuz berdi ❌";
+    }
+  }
+
+  // Kategoriyalar
+  function renderCats() {
+    const list = document.getElementById('catList');
+    const select = document.getElementById('vTag');
+    
+    list.innerHTML = cats.map((c, i) => `
+      <div class="item">
+        <span>${c}</span>
+        <button class="btn-del" onclick="deleteCat(${i})"><i class="material-icons">delete</i></button>
+      </div>
+    `).join('');
+
+    select.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+  }
+
+  async function addCategory() {
+    const val = document.getElementById('newCat').value.trim();
+    if(!val) return;
+    cats.push(val);
+    await fetch(`${DB_URL}/categories.json`, { method: 'PUT', body: JSON.stringify(cats) });
+    document.getElementById('newCat').value = '';
+    loadData();
+  }
+
+  async function deleteCat(index) {
+    if(!confirm("Bu janrni o'chirmoqchimisiz?")) return;
+    cats.splice(index, 1);
+    await fetch(`${DB_URL}/categories.json`, { method: 'PUT', body: JSON.stringify(cats) });
+    loadData();
+  }
+
+  // To'yxonalar
+  async function addVenue() {
+    const data = {
+      title: document.getElementById('vTitle').value,
+      price: parseInt(document.getElementById('vPrice').value),
+      thumb: document.getElementById('vThumb').value,
+      tag: document.getElementById('vTag').value,
+      region: document.getElementById('vRegion').value,
+      district: document.getElementById('vDistrict').value,
+      desc: document.getElementById('vDesc').value
+    };
+
+    if(!data.title || !data.price) return alert("Nom va narxni kiriting!");
+
+    await fetch(`${DB_URL}/venues.json`, { method: 'POST', body: JSON.stringify(data) });
+    alert("Qo'shildi!");
+    loadData();
+  }
+
+  function renderVenues() {
+    const list = document.getElementById('venueList');
+    list.innerHTML = venues.map(v => `
+      <div class="item">
+        <div class="item-info">
+          <img src="${v.thumb}">
+          <div>
+            <div style="font-weight:700;">${v.title}</div>
+            <div style="font-size:12px; opacity:0.6;">${v.tag} | ${v.price.toLocaleString()} UZS</div>
+          </div>
+        </div>
+        <button class="btn-del" onclick="deleteVenue('${v.id}')"><i class="material-icons">delete</i></button>
+      </div>
+    `).join('');
+  }
+
+  async function deleteVenue(id) {
+    if(!confirm("To'yxonani o'chirmoqchimisiz?")) return;
+    await fetch(`${DB_URL}/venues/${id}.json`, { method: 'DELETE' });
+    loadData();
+  }
+
+  loadData();
+</script>
+
+</body>
+</html>
